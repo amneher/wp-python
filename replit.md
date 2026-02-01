@@ -1,58 +1,87 @@
-# AWS Lambda FastAPI Boilerplate
+# WordPress REST API Python Client
+
+A full-featured Python 3.12 interface to the WordPress REST API.
 
 ## Overview
-A Python 3.12 AWS Lambda boilerplate with FastAPI, SQLite database, Pydantic models, and comprehensive unit tests. Uses Mangum as the ASGI adapter for AWS Lambda integration.
+
+This library provides a comprehensive, type-safe Python client for interacting with WordPress sites via the REST API. It supports all major WordPress endpoints including posts, pages, media, users, comments, categories, tags, settings, plugins, themes, menus, and more.
 
 ## Project Structure
+
 ```
-├── app/
-│   ├── __init__.py
-│   ├── main.py              # FastAPI app and Lambda handler
-│   ├── database/
-│   │   ├── __init__.py
-│   │   └── connection.py    # SQLite connection and initialization
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── item.py          # Pydantic models
-│   └── routes/
-│       ├── __init__.py
-│       ├── health.py        # Health check endpoints
-│       └── items.py         # CRUD endpoints for items
-├── tests/
-│   ├── conftest.py          # Pytest fixtures
-│   ├── test_database.py     # Database tests
-│   ├── test_health.py       # Health endpoint tests
-│   ├── test_items.py        # Item CRUD tests
-│   ├── test_lambda.py       # Lambda handler tests
-│   └── test_models.py       # Pydantic model tests
-└── pyproject.toml
+src/wordpress_api/
+├── __init__.py          # Main exports
+├── client.py            # WordPressClient main class
+├── auth.py              # Authentication handlers
+├── exceptions.py        # Custom exceptions
+├── models/              # Pydantic data models
+│   ├── post.py
+│   ├── page.py
+│   ├── media.py
+│   ├── user.py
+│   ├── comment.py
+│   ├── category.py
+│   ├── tag.py
+│   └── ...
+└── endpoints/           # API endpoint classes
+    ├── posts.py
+    ├── pages.py
+    ├── media.py
+    ├── users.py
+    ├── comments.py
+    └── ...
 ```
 
-## Key Features
-- **FastAPI**: Modern Python web framework with automatic OpenAPI docs
-- **Mangum**: ASGI adapter for running FastAPI on AWS Lambda
-- **SQLite**: Lightweight database (configure DATABASE_PATH env var)
-- **Pydantic v2**: Data validation and serialization
-- **Full Test Suite**: Unit tests for all components
+## Quick Start
 
-## Running Locally
+```python
+from wordpress_api import WordPressClient, ApplicationPasswordAuth
+
+# Authenticate with WordPress Application Passwords
+auth = ApplicationPasswordAuth("username", "xxxx xxxx xxxx xxxx")
+client = WordPressClient("https://your-site.com", auth=auth)
+
+# List posts
+posts = client.posts.list()
+
+# Create a post
+from wordpress_api.models import PostCreate, PostStatus
+post = client.posts.create(PostCreate(
+    title="Hello World",
+    content="<p>My first post!</p>",
+    status=PostStatus.PUBLISH
+))
+
+# Get current user
+me = client.users.me()
+```
+
+## Features
+
+- **Full CRUD Support**: Posts, Pages, Media, Users, Comments, Categories, Tags
+- **Authentication**: Application Passwords, Basic Auth, JWT
+- **Type Safety**: Pydantic models for all WordPress objects
+- **Pagination**: Automatic iteration through all results
+- **Media Upload**: Upload files from path or file objects
+- **Custom Post Types**: Access any registered custom post type
+- **Block Editor**: Access block types and patterns
+- **Error Handling**: Typed exceptions for all API errors
+
+## Running the Demo
+
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload
+python demo.py
 ```
 
-## Running Tests
-```bash
-pytest tests/ -v
-```
+## Dependencies
 
-## API Endpoints
-- `GET /` - Root welcome message
-- `GET /health` - Health check
-- `GET /items` - List all items
-- `POST /items` - Create item
-- `GET /items/{id}` - Get item by ID
-- `PUT /items/{id}` - Update item
-- `DELETE /items/{id}` - Delete item
+- httpx: Modern HTTP client
+- pydantic: Data validation using Python type annotations
 
-## AWS Lambda Deployment
-The `handler` in `app/main.py` is the Lambda entry point. Configure API Gateway to route to this handler.
+## Authentication Setup
+
+1. Go to your WordPress site
+2. Navigate to Users → Your Profile
+3. Scroll to "Application Passwords"
+4. Create a new application password
+5. Use it with `ApplicationPasswordAuth`
