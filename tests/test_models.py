@@ -1,35 +1,33 @@
 """Tests for Pydantic models."""
 
-import pytest
 from datetime import datetime
 
-from wordpress_api.models import (
-    Post,
-    PostCreate,
-    PostUpdate,
-    PostStatus,
-    PostFormat,
-    Page,
-    PageCreate,
-    PageUpdate,
-    Media,
-    MediaCreate,
-    User,
-    UserCreate,
-    UserUpdate,
+from wp_python.models import (
+    Category,
+    CategoryCreate,
     Comment,
     CommentCreate,
     CommentStatus,
-    Category,
-    CategoryCreate,
+    Media,
+    MediaCreate,
+    Menu,
+    MenuItem,
+    Page,
+    PageCreate,
+    Plugin,
+    Post,
+    PostCreate,
+    PostFormat,
+    PostStatus,
+    PostUpdate,
+    Settings,
     Tag,
     TagCreate,
     Taxonomy,
-    Settings,
-    Plugin,
     Theme,
-    Menu,
-    MenuItem,
+    User,
+    UserCreate,
+    UserUpdate,
 )
 
 
@@ -42,7 +40,7 @@ class TestPostModels:
         assert post.id == 1
         assert post.slug == "hello-world"
         assert post.status == PostStatus.PUBLISH
-        assert post.title.rendered == "Hello World"
+        assert post.title.rendered == "Hello World"  # pyright: ignore[reportOptionalMemberAccess]
 
     def test_post_date_parsing(self, mock_post):
         """Test that dates are parsed correctly."""

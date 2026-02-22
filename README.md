@@ -67,12 +67,6 @@ me = client.users.me()
 - **Block Editor**: Access block types and patterns
 - **Error Handling**: Typed exceptions for all API errors
 
-## Running the Demo
-
-```bash
-python demo.py
-```
-
 ## Dependencies
 
 - httpx: Modern HTTP client

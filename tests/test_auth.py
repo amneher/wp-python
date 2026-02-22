@@ -1,15 +1,10 @@
 """Tests for authentication handlers."""
 
 import base64
-import pytest
+
 import httpx
 
-from wordpress_api.auth import (
-    ApplicationPasswordAuth,
-    BasicAuth,
-    JWTAuth,
-    OAuth2Auth,
-)
+from wp_python.auth import ApplicationPasswordAuth, BasicAuth, JWTAuth, OAuth2Auth
 
 
 class TestBasicAuth:
@@ -25,7 +20,7 @@ class TestBasicAuth:
         """Test that correct Authorization header is generated."""
         auth = BasicAuth("user", "pass")
         headers = auth.get_headers()
-        
+
         expected = base64.b64encode(b"user:pass").decode()
         assert headers == {"Authorization": f"Basic {expected}"}
 
@@ -33,7 +28,7 @@ class TestBasicAuth:
         """Test that request is authenticated correctly."""
         auth = BasicAuth("user", "pass")
         request = httpx.Request("GET", "https://example.com")
-        
+
         authenticated = auth.authenticate(request)
         assert "Authorization" in authenticated.headers
 
@@ -56,7 +51,7 @@ class TestApplicationPasswordAuth:
         """Test that correct Authorization header is generated."""
         auth = ApplicationPasswordAuth("admin", "testpassword")
         headers = auth.get_headers()
-        
+
         expected = base64.b64encode(b"admin:testpassword").decode()
         assert headers == {"Authorization": f"Basic {expected}"}
 
@@ -64,7 +59,7 @@ class TestApplicationPasswordAuth:
         """Test that request is authenticated correctly."""
         auth = ApplicationPasswordAuth("admin", "testpassword")
         request = httpx.Request("GET", "https://example.com")
-        
+
         authenticated = auth.authenticate(request)
         assert "Authorization" in authenticated.headers
 
@@ -98,7 +93,7 @@ class TestJWTAuth:
         """Test that request is authenticated correctly with token."""
         auth = JWTAuth(token="my_jwt_token")
         request = httpx.Request("GET", "https://example.com")
-        
+
         authenticated = auth.authenticate(request)
         assert "Authorization" in authenticated.headers
 
@@ -106,7 +101,7 @@ class TestJWTAuth:
         """Test that request passes through without token."""
         auth = JWTAuth()
         request = httpx.Request("GET", "https://example.com")
-        
+
         authenticated = auth.authenticate(request)
         assert authenticated == request
 
@@ -143,4 +138,5 @@ class TestOAuth2Auth:
         """Test that empty headers returned without token."""
         auth = OAuth2Auth()
         headers = auth.get_headers()
+        assert headers == {}
         assert headers == {}

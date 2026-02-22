@@ -6,10 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
 import pytest
-import respx
-import httpx
 
-from wordpress_api import WordPressClient, ApplicationPasswordAuth, BasicAuth, JWTAuth
+from wp_python import ApplicationPasswordAuth, WordPressClient
 
 
 @pytest.fixture

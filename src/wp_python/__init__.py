@@ -4,18 +4,18 @@ WordPress REST API Python Client
 A full-featured Python 3.12 interface to the WordPress REST API.
 """
 
-from .client import WordPressClient
 from .auth import ApplicationPasswordAuth, BasicAuth, JWTAuth, OAuth2Auth
+from .client import WordPressClient
 from .exceptions import (
-    WordPressError,
     AuthenticationError,
     NotFoundError,
-    ValidationError,
     RateLimitError,
     ServerError,
+    ValidationError,
+    WordPressError,
 )
 
-__version__ = "1.0.0"
+__version__ = "0.1.3"
 __all__ = [
     "WordPressClient",
     "ApplicationPasswordAuth",

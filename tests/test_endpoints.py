@@ -1,19 +1,9 @@
 """Tests for API endpoints."""
 
-import pytest
-import respx
 import httpx
+import respx
 
-from wordpress_api import WordPressClient
-from wordpress_api.models import (
-    PostCreate,
-    PostUpdate,
-    PostStatus,
-    PageCreate,
-    CategoryCreate,
-    TagCreate,
-    CommentCreate,
-)
+from wp_python.models import CategoryCreate, CommentCreate, PostCreate, PostUpdate
 
 
 class TestPostsEndpoint:
@@ -25,7 +15,7 @@ class TestPostsEndpoint:
         respx.get(f"{api_url}/wp/v2/posts").mock(
             return_value=httpx.Response(200, json=[mock_post])
         )
-        
+
         posts = client.posts.list()
         assert len(posts) == 1
         assert posts[0].id == 1
@@ -36,7 +26,7 @@ class TestPostsEndpoint:
         respx.get(f"{api_url}/wp/v2/posts").mock(
             return_value=httpx.Response(200, json=[mock_post])
         )
-        
+
         posts = client.posts.list(
             status="publish",
             categories=[1],
@@ -50,7 +40,7 @@ class TestPostsEndpoint:
         respx.get(f"{api_url}/wp/v2/posts/1").mock(
             return_value=httpx.Response(200, json=mock_post)
         )
-        
+
         post = client.posts.get(1)
         assert post.id == 1
         assert post.slug == "hello-world"
@@ -61,7 +51,7 @@ class TestPostsEndpoint:
         respx.post(f"{api_url}/wp/v2/posts").mock(
             return_value=httpx.Response(201, json=mock_post)
         )
-        
+
         data = PostCreate(title="Hello World", content="Content")
         post = client.posts.create(data)
         assert post.id == 1
@@ -73,7 +63,7 @@ class TestPostsEndpoint:
         respx.post(f"{api_url}/wp/v2/posts/1").mock(
             return_value=httpx.Response(200, json=mock_post)
         )
-        
+
         data = PostUpdate(title="Updated Title")
         post = client.posts.update(1, data)
         assert post.title.rendered == "Updated Title"
@@ -84,7 +74,7 @@ class TestPostsEndpoint:
         respx.delete(f"{api_url}/wp/v2/posts/1").mock(
             return_value=httpx.Response(200, json={"deleted": True})
         )
-        
+
         result = client.posts.delete(1)
         assert result["deleted"] is True
 
@@ -94,7 +84,7 @@ class TestPostsEndpoint:
         respx.get(f"{api_url}/wp/v2/posts").mock(
             return_value=httpx.Response(200, json=[mock_post])
         )
-        
+
         post = client.posts.get_by_slug("hello-world")
         assert post is not None
         assert post.slug == "hello-world"
@@ -109,7 +99,7 @@ class TestPagesEndpoint:
         respx.get(f"{api_url}/wp/v2/pages").mock(
             return_value=httpx.Response(200, json=[mock_page])
         )
-        
+
         pages = client.pages.list()
         assert len(pages) == 1
         assert pages[0].id == 10
@@ -120,7 +110,7 @@ class TestPagesEndpoint:
         respx.get(f"{api_url}/wp/v2/pages/10").mock(
             return_value=httpx.Response(200, json=mock_page)
         )
-        
+
         page = client.pages.get(10)
         assert page.slug == "about"
 
@@ -134,7 +124,7 @@ class TestUsersEndpoint:
         respx.get(f"{api_url}/wp/v2/users").mock(
             return_value=httpx.Response(200, json=[mock_user])
         )
-        
+
         users = client.users.list()
         assert len(users) == 1
         assert users[0].username == "admin"
@@ -145,7 +135,7 @@ class TestUsersEndpoint:
         respx.get(f"{api_url}/wp/v2/users/me").mock(
             return_value=httpx.Response(200, json=mock_user)
         )
-        
+
         user = client.users.me()
         assert user.username == "admin"
 
@@ -159,7 +149,7 @@ class TestCommentsEndpoint:
         respx.get(f"{api_url}/wp/v2/comments").mock(
             return_value=httpx.Response(200, json=[mock_comment])
         )
-        
+
         comments = client.comments.list()
         assert len(comments) == 1
         assert comments[0].author_name == "John Doe"
@@ -170,7 +160,7 @@ class TestCommentsEndpoint:
         respx.post(f"{api_url}/wp/v2/comments").mock(
             return_value=httpx.Response(201, json=mock_comment)
         )
-        
+
         data = CommentCreate(post=1, content="Great!")
         comment = client.comments.create(data)
         assert comment.id == 1
@@ -185,7 +175,7 @@ class TestCategoriesEndpoint:
         respx.get(f"{api_url}/wp/v2/categories").mock(
             return_value=httpx.Response(200, json=[mock_category])
         )
-        
+
         categories = client.categories.list()
         assert len(categories) == 1
         assert categories[0].name == "Uncategorized"
@@ -196,7 +186,7 @@ class TestCategoriesEndpoint:
         respx.post(f"{api_url}/wp/v2/categories").mock(
             return_value=httpx.Response(201, json=mock_category)
         )
-        
+
         data = CategoryCreate(name="Technology")
         category = client.categories.create(data)
         assert category.id == 1
@@ -211,7 +201,7 @@ class TestTagsEndpoint:
         respx.get(f"{api_url}/wp/v2/tags").mock(
             return_value=httpx.Response(200, json=[mock_tag])
         )
-        
+
         tags = client.tags.list()
         assert len(tags) == 1
         assert tags[0].name == "Python"
@@ -226,7 +216,7 @@ class TestMediaEndpoint:
         respx.get(f"{api_url}/wp/v2/media").mock(
             return_value=httpx.Response(200, json=[mock_media])
         )
-        
+
         media = client.media.list()
         assert len(media) == 1
         assert media[0].media_type == "image"
@@ -237,7 +227,7 @@ class TestMediaEndpoint:
         respx.get(f"{api_url}/wp/v2/media").mock(
             return_value=httpx.Response(200, json=[mock_media])
         )
-        
+
         images = client.media.list_images()
         assert len(images) == 1
 
@@ -249,11 +239,20 @@ class TestSearchEndpoint:
     def test_search(self, client, api_url):
         """Test searching."""
         respx.get(f"{api_url}/wp/v2/search").mock(
-            return_value=httpx.Response(200, json=[
-                {"id": 1, "title": "Hello", "url": "/hello/", "type": "post", "subtype": "post"}
-            ])
+            return_value=httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 1,
+                        "title": "Hello",
+                        "url": "/hello/",
+                        "type": "post",
+                        "subtype": "post",
+                    }
+                ],
+            )
         )
-        
+
         results = client.search.search("hello")
         assert len(results) == 1
         assert results[0].title == "Hello"
@@ -266,12 +265,15 @@ class TestSettingsEndpoint:
     def test_get_settings(self, client, api_url):
         """Test getting settings."""
         respx.get(f"{api_url}/wp/v2/settings").mock(
-            return_value=httpx.Response(200, json={
-                "title": "My Blog",
-                "description": "A WordPress site",
-            })
+            return_value=httpx.Response(
+                200,
+                json={
+                    "title": "My Blog",
+                    "description": "A WordPress site",
+                },
+            )
         )
-        
+
         settings = client.settings.get()
         assert settings.title == "My Blog"
 
@@ -283,12 +285,15 @@ class TestTaxonomiesEndpoint:
     def test_list_taxonomies(self, client, api_url):
         """Test listing taxonomies."""
         respx.get(f"{api_url}/wp/v2/taxonomies").mock(
-            return_value=httpx.Response(200, json={
-                "category": {"name": "Categories", "slug": "category"},
-                "post_tag": {"name": "Tags", "slug": "post_tag"},
-            })
+            return_value=httpx.Response(
+                200,
+                json={
+                    "category": {"name": "Categories", "slug": "category"},
+                    "post_tag": {"name": "Tags", "slug": "post_tag"},
+                },
+            )
         )
-        
+
         taxonomies = client.taxonomies.list()
         assert "category" in taxonomies
         assert "post_tag" in taxonomies

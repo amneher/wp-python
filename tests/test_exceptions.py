@@ -2,14 +2,14 @@
 
 import pytest
 
-from wordpress_api.exceptions import (
-    WordPressError,
+from wp_python.exceptions import (
     AuthenticationError,
     NotFoundError,
-    ValidationError,
+    PermissionError,
     RateLimitError,
     ServerError,
-    PermissionError,
+    ValidationError,
+    WordPressError,
     raise_for_status,
 )
 

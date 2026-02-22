@@ -1,10 +1,10 @@
 """Tests for WordPress client."""
 
+import httpx
 import pytest
 import respx
-import httpx
 
-from wordpress_api import WordPressClient, ApplicationPasswordAuth
+from wp_python import WordPressClient
 
 
 class TestWordPressClient:
@@ -73,12 +73,17 @@ class TestWordPressClient:
     @respx.mock
     def test_discover(self, client, api_url):
         """Test API discovery."""
-        respx.get(f"{api_url}/").mock(return_value=httpx.Response(200, json={
-            "name": "My Site",
-            "namespaces": ["wp/v2"],
-            "routes": {"/wp/v2/posts": {}},
-        }))
-        
+        respx.get(f"{api_url}/").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "name": "My Site",
+                    "namespaces": ["wp/v2"],
+                    "routes": {"/wp/v2/posts": {}},
+                },
+            )
+        )
+
         result = client.discover()
         assert "name" in result
         assert "namespaces" in result
@@ -86,22 +91,29 @@ class TestWordPressClient:
     @respx.mock
     def test_get_namespaces(self, client, api_url):
         """Test getting API namespaces."""
-        respx.get(f"{api_url}/").mock(return_value=httpx.Response(200, json={
-            "namespaces": ["wp/v2", "wp/v2/oembed"],
-        }))
-        
+        respx.get(f"{api_url}/").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "namespaces": ["wp/v2", "wp/v2/oembed"],
+                },
+            )
+        )
+
         namespaces = client.get_namespaces()
         assert "wp/v2" in namespaces
 
     @respx.mock
     def test_request_stores_pagination(self, client, api_url, mock_post):
         """Test that pagination headers are stored."""
-        respx.get(f"{api_url}/wp/v2/posts").mock(return_value=httpx.Response(
-            200,
-            json=[mock_post],
-            headers={"X-WP-Total": "100", "X-WP-TotalPages": "10"},
-        ))
-        
+        respx.get(f"{api_url}/wp/v2/posts").mock(
+            return_value=httpx.Response(
+                200,
+                json=[mock_post],
+                headers={"X-WP-Total": "100", "X-WP-TotalPages": "10"},
+            )
+        )
+
         client.posts.list()
         assert client.total_items == 100
         assert client.total_pages == 10
@@ -109,12 +121,14 @@ class TestWordPressClient:
     @respx.mock
     def test_error_handling(self, client, api_url):
         """Test that errors are properly raised."""
-        from wordpress_api.exceptions import NotFoundError
-        
-        respx.get(f"{api_url}/wp/v2/posts/99999").mock(return_value=httpx.Response(
-            404,
-            json={"code": "rest_post_invalid_id", "message": "Invalid post ID."},
-        ))
-        
+        from wp_python.exceptions import NotFoundError
+
+        respx.get(f"{api_url}/wp/v2/posts/99999").mock(
+            return_value=httpx.Response(
+                404,
+                json={"code": "rest_post_invalid_id", "message": "Invalid post ID."},
+            )
+        )
+
         with pytest.raises(NotFoundError):
             client.posts.get(99999)
