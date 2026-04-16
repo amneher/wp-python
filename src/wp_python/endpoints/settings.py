@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models.settings import Settings
+from ..models.settings import Settings, SettingsUpdate
 from .base import BaseEndpoint
 
 
@@ -18,38 +18,39 @@ class SettingsEndpoint(BaseEndpoint):
         response = self._get(self._path)
         return Settings.model_validate(response)
 
-    def update(self, **settings: Any) -> Settings:
+    def update(self, data: SettingsUpdate | dict[str, Any]) -> Settings:
         """Update site settings.
-        
+
         Args:
-            **settings: Key-value pairs of settings to update.
+            data: A SettingsUpdate model or dict of settings to update.
         """
-        response = self._post(self._path, data=settings)
+        if isinstance(data, SettingsUpdate):
+            payload = data.model_dump(exclude_none=True)
+        else:
+            payload = data
+        response = self._post(self._path, data=payload)
         return Settings.model_validate(response)
 
     def get_title(self) -> str:
         """Get the site title."""
-        settings = self.get()
-        return settings.title
+        return self.get().title
 
     def set_title(self, title: str) -> Settings:
         """Set the site title."""
-        return self.update(title=title)
+        return self.update(SettingsUpdate(title=title))
 
     def get_description(self) -> str:
         """Get the site description (tagline)."""
-        settings = self.get()
-        return settings.description
+        return self.get().description
 
     def set_description(self, description: str) -> Settings:
         """Set the site description (tagline)."""
-        return self.update(description=description)
+        return self.update(SettingsUpdate(description=description))
 
     def get_timezone(self) -> str:
         """Get the site timezone."""
-        settings = self.get()
-        return settings.timezone
+        return self.get().timezone
 
     def set_timezone(self, timezone: str) -> Settings:
         """Set the site timezone."""
-        return self.update(timezone=timezone)
+        return self.update(SettingsUpdate(timezone=timezone))

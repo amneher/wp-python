@@ -30,7 +30,7 @@ class TestWordPressClient:
     def test_init_with_custom_user_agent(self, base_url):
         """Test client initialization with custom user agent."""
         client = WordPressClient(base_url, user_agent="MyApp/1.0")
-        assert "MyApp/1.0" in client._client.headers["User-Agent"]
+        assert "MyApp/1.0" in client.transport._client.headers["User-Agent"]
 
     def test_init_trailing_slash_removed(self):
         """Test that trailing slash is removed from base URL."""

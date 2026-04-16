@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.parse import urljoin  # noqa: F401
 
 import httpx
 
 from .auth import ApplicationPasswordAuth, AuthHandler, BasicAuth, JWTAuth  # noqa: F401
+from .transport import HttpxTransport, Transport
 from .endpoints.application_passwords import ApplicationPasswordsEndpoint
 from .endpoints.autosaves import AutosavesEndpoint
 from .endpoints.blocks import BlocksEndpoint
@@ -27,7 +27,31 @@ from .endpoints.tags import TagsEndpoint
 from .endpoints.taxonomies import TaxonomiesEndpoint
 from .endpoints.themes import ThemesEndpoint
 from .endpoints.users import UsersEndpoint
+from .endpoints.base import BaseEndpoint
 from .exceptions import WordPressError, raise_for_status  # noqa: F401
+
+# Registry used by __getattr__ for lazy endpoint instantiation.
+_ENDPOINT_REGISTRY: dict[str, type] = {
+    "posts": PostsEndpoint,
+    "pages": PagesEndpoint,
+    "media": MediaEndpoint,
+    "users": UsersEndpoint,
+    "comments": CommentsEndpoint,
+    "categories": CategoriesEndpoint,
+    "tags": TagsEndpoint,
+    "taxonomies": TaxonomiesEndpoint,
+    "settings": SettingsEndpoint,
+    "plugins": PluginsEndpoint,
+    "themes": ThemesEndpoint,
+    "menus": MenusEndpoint,
+    "search": SearchEndpoint,
+    "blocks": BlocksEndpoint,
+    "revisions": RevisionsEndpoint,
+    "autosaves": AutosavesEndpoint,
+    "post_types": PostTypesEndpoint,
+    "statuses": StatusesEndpoint,
+    "application_passwords": ApplicationPasswordsEndpoint,
+}
 
 
 class WordPressClient:
@@ -37,33 +61,44 @@ class WordPressClient:
 
     Example:
         ```python
-        from wordpress_api import WordPressClient, ApplicationPasswordAuth
+        from wp_python import WordPressClient, ApplicationPasswordAuth
 
         auth = ApplicationPasswordAuth("username", "xxxx xxxx xxxx xxxx xxxx xxxx")
         client = WordPressClient("https://example.com", auth=auth)
 
-        # List posts
         posts = client.posts.list()
-
-        # Create a new post
-        new_post = client.posts.create({
-            "title": "Hello World",
-            "content": "This is my first post!",
-            "status": "publish"
-        })
-
-        # Get current user
         me = client.users.me()
         ```
 
     Args:
-        base_url: The WordPress site URL (e.g., "https://example.com").
-        auth: Authentication handler (ApplicationPasswordAuth, BasicAuth, or JWTAuth).
+        base_url: The WordPress site URL (e.g., ``"https://example.com"``).
+        auth: Authentication handler.
         timeout: Request timeout in seconds (default 30).
         verify_ssl: Whether to verify SSL certificates (default True).
         user_agent: Custom User-Agent string.
-        api_prefix: REST API prefix (default "/wp-json").
+        api_prefix: REST API prefix (default ``"/wp-json"``).
     """
+
+    # Type annotations for IDE support — attributes populated lazily by __getattr__.
+    posts: PostsEndpoint
+    pages: PagesEndpoint
+    media: MediaEndpoint
+    users: UsersEndpoint
+    comments: CommentsEndpoint
+    categories: CategoriesEndpoint
+    tags: TagsEndpoint
+    taxonomies: TaxonomiesEndpoint
+    settings: SettingsEndpoint
+    plugins: PluginsEndpoint
+    themes: ThemesEndpoint
+    menus: MenusEndpoint
+    search: SearchEndpoint
+    blocks: BlocksEndpoint
+    revisions: RevisionsEndpoint
+    autosaves: AutosavesEndpoint
+    post_types: PostTypesEndpoint
+    statuses: StatusesEndpoint
+    application_passwords: ApplicationPasswordsEndpoint
 
     def __init__(
         self,
@@ -80,52 +115,30 @@ class WordPressClient:
         self.timeout = timeout
         self.verify_ssl = verify_ssl
 
-        headers = {
+        headers: dict[str, str] = {
             "Accept": "application/json",
-            "Content-Type": "application/json",
+            "User-Agent": user_agent or "WordPress-Python-Client/1.0",
         }
-        if user_agent:
-            headers["User-Agent"] = user_agent
-        else:
-            headers["User-Agent"] = "WordPress-Python-Client/1.0"
-
         if auth:
             headers.update(auth.get_headers())
 
-        self._client = httpx.Client(
-            base_url=f"{self.base_url}{self.api_prefix}",
-            headers=headers,
-            timeout=timeout,
-            verify=verify_ssl,
+        self.transport: Transport = HttpxTransport(
+            httpx.Client(
+                base_url=f"{self.base_url}{self.api_prefix}",
+                headers=headers,
+                timeout=timeout,
+                verify=verify_ssl,
+            )
         )
 
-        self._last_response: httpx.Response | None = None
-        self._total_pages: int | None = None
-        self._total_items: int | None = None
-
-        self._init_endpoints()
-
-    def _init_endpoints(self) -> None:
-        """Initialize all API endpoints."""
-        self.posts = PostsEndpoint(self)
-        self.pages = PagesEndpoint(self)
-        self.media = MediaEndpoint(self)
-        self.users = UsersEndpoint(self)
-        self.comments = CommentsEndpoint(self)
-        self.categories = CategoriesEndpoint(self)
-        self.tags = TagsEndpoint(self)
-        self.taxonomies = TaxonomiesEndpoint(self)
-        self.settings = SettingsEndpoint(self)
-        self.plugins = PluginsEndpoint(self)
-        self.themes = ThemesEndpoint(self)
-        self.menus = MenusEndpoint(self)
-        self.search = SearchEndpoint(self)
-        self.blocks = BlocksEndpoint(self)
-        self.revisions = RevisionsEndpoint(self)
-        self.autosaves = AutosavesEndpoint(self)
-        self.post_types = PostTypesEndpoint(self)
-        self.statuses = StatusesEndpoint(self)
-        self.application_passwords = ApplicationPasswordsEndpoint(self)
+    def __getattr__(self, name: str) -> Any:
+        cls = _ENDPOINT_REGISTRY.get(name)
+        if cls is not None:
+            endpoint = cls(self.transport)
+            # Cache on the instance so subsequent accesses bypass __getattr__.
+            object.__setattr__(self, name, endpoint)
+            return endpoint
+        raise AttributeError(f"'{type(self).__name__}' has no attribute '{name}'")
 
     def _request(
         self,
@@ -136,99 +149,55 @@ class WordPressClient:
         files: dict[str, Any] | None = None,
         content: bytes | None = None,
         headers: dict[str, str] | None = None,
-    ) -> Any:
-        """Make an HTTP request to the WordPress REST API."""
-        if params:
-            params = {k: v for k, v in params.items() if v is not None}
+    ) -> dict[str, Any] | list[dict[str, Any]]:
+        """Compatibility shim — all real work happens in the Transport.
 
-        request_headers = {}
-        if headers:
-            request_headers.update(headers)
-
-        if content is not None:
-            response = self._client.request(
-                method,
-                path,
-                params=params,
-                content=content,
-                headers=request_headers,
-            )
-        elif files:
-            response = self._client.request(
-                method,
-                path,
-                params=params,
-                files=files,
-                headers=request_headers,
-            )
-        else:
-            response = self._client.request(
-                method,
-                path,
-                params=params,
-                json=json,
-                headers=request_headers,
-            )
-
-        self._last_response = response
-        self._total_pages = int(response.headers.get("X-WP-TotalPages", 0))
-        self._total_items = int(response.headers.get("X-WP-Total", 0))
-
-        if response.status_code >= 400:
-            try:
-                error_data = response.json()
-            except Exception:
-                error_data = {"message": response.text}
-            raise_for_status(response.status_code, error_data)
-
-        if response.status_code == 204:
-            return {}
-
-        try:
-            return response.json()
-        except Exception:
-            return {"raw": response.text}
+        Endpoint code no longer calls this method; it is kept so that any
+        external code that reached into ``client._request()`` continues to
+        work without changes.
+        """
+        return self.transport.request(
+            method, path,
+            params=params, json=json, files=files,
+            content=content, headers=headers,
+        ).data
 
     def discover(self) -> dict[str, Any]:
-        """Discover the WordPress REST API.
-
-        Returns information about available routes and authentication.
-        """
+        """Discover the WordPress REST API routes and authentication info."""
         return self._request("GET", "/")
 
     def get_namespaces(self) -> list[str]:
         """Get available API namespaces."""
-        discovery = self.discover()
-        return discovery.get("namespaces", [])
+        return self.discover().get("namespaces", [])
 
     def get_routes(self) -> dict[str, Any]:
         """Get all available API routes."""
-        discovery = self.discover()
-        return discovery.get("routes", {})
+        return self.discover().get("routes", {})
 
     def get_authentication_status(self) -> dict[str, Any]:
         """Check if the current authentication is valid."""
-        discovery = self.discover()
-        return discovery.get("authentication", {})
+        return self.discover().get("authentication", {})
 
     @property
     def total_pages(self) -> int | None:
         """Total pages from the last list request."""
-        return self._total_pages
+        v = self.transport.last_total_pages
+        return v if v > 0 else None
 
     @property
     def total_items(self) -> int | None:
         """Total items from the last list request."""
-        return self._total_items
+        v = self.transport.last_total_items
+        return v if v > 0 else None
 
     @property
     def last_response(self) -> httpx.Response | None:
-        """The last HTTP response received."""
-        return self._last_response
+        """The raw httpx Response from the last request."""
+        return self.transport.last_response
 
     def close(self) -> None:
-        """Close the HTTP client."""
-        self._client.close()
+        """Close the underlying HTTP connection pool."""
+        self.transport.close()
 
     def __enter__(self) -> "WordPressClient":
         return self
@@ -240,30 +209,22 @@ class WordPressClient:
         """Access a custom post type endpoint.
 
         Args:
-            post_type: The custom post type slug (e.g., "products", "portfolio").
-
-        Returns:
-            A CustomPostTypeEndpoint instance for the specified post type.
+            post_type: The custom post type slug (e.g., ``"products"``).
         """
-        return CustomPostTypeEndpoint(self, post_type)
+        return CustomPostTypeEndpoint(self.transport, post_type)
 
 
-class CustomPostTypeEndpoint:
-    """Endpoint for custom post types."""
+class CustomPostTypeEndpoint(BaseEndpoint):
+    """Endpoint for custom WordPress post types.
 
-    def __init__(self, client: WordPressClient, post_type: str) -> None:
-        self._client = client
+    Returns raw dicts since the schema is unknown at construction time.
+    Pass results through a Pydantic model manually if you need validation.
+    """
+
+    def __init__(self, transport: Transport, post_type: str) -> None:
+        super().__init__(transport)
         self.post_type = post_type
         self._path = f"/wp/v2/{post_type}"
-
-    def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        return self._client._request("GET", path, params=params)
-
-    def _post(self, path: str, data: dict[str, Any] | None = None) -> Any:
-        return self._client._request("POST", path, json=data)
-
-    def _delete(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        return self._client._request("DELETE", path, params=params)
 
     def list(
         self,
@@ -277,7 +238,7 @@ class CustomPostTypeEndpoint:
 
     def get(self, id: int, **kwargs: Any) -> dict[str, Any]:
         """Get a single item by ID."""
-        return self._get(f"{self._path}/{id}", params=kwargs)
+        return self._get(f"{self._path}/{id}", params=kwargs or None)
 
     def create(self, data: dict[str, Any]) -> dict[str, Any]:
         """Create a new item."""
@@ -285,7 +246,7 @@ class CustomPostTypeEndpoint:
 
     def update(self, id: int, data: dict[str, Any]) -> dict[str, Any]:
         """Update an existing item."""
-        return self._post(f"{self._path}/{id}", data=data)
+        return self._put(f"{self._path}/{id}", data=data)
 
     def delete(self, id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
         """Delete an item."""

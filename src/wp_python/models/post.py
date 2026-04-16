@@ -68,30 +68,8 @@ class Post(WordPressModel):
         return parse_datetime(v)
 
 
-class PostCreate(WordPressModel):
-    """Data for creating a new post."""
-
-    title: str | None = None
-    content: str | None = None
-    excerpt: str | None = None
-    status: PostStatus = PostStatus.DRAFT
-    author: int | None = None
-    featured_media: int | None = None
-    comment_status: str | None = None
-    ping_status: str | None = None
-    format: PostFormat | None = None
-    sticky: bool | None = None
-    categories: list[int] | None = None
-    tags: list[int] | None = None
-    meta: dict[str, Any] | None = None
-    template: str | None = None
-    slug: str | None = None
-    date: datetime | str | None = None
-    password: str | None = None
-
-
-class PostUpdate(WordPressModel):
-    """Data for updating a post."""
+class _PostWriteFields(WordPressModel):
+    """Shared mutable fields for Post create/update operations."""
 
     title: str | None = None
     content: str | None = None
@@ -110,3 +88,15 @@ class PostUpdate(WordPressModel):
     slug: str | None = None
     date: datetime | str | None = None
     password: str | None = None
+
+
+class PostCreate(_PostWriteFields):
+    """Data for creating a new post."""
+
+    status: PostStatus = PostStatus.DRAFT
+
+
+class PostUpdate(_PostWriteFields):
+    """Data for updating a post (all fields optional)."""
+
+    pass

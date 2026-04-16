@@ -91,18 +91,5 @@ class MediaCreate(WordPressModel):
     date: datetime | str | None = None
 
 
-class MediaUpdate(WordPressModel):
-    """Data for updating media."""
-
-    title: str | None = None
-    caption: str | None = None
-    alt_text: str | None = None
-    description: str | None = None
-    post: int | None = None
-    author: int | None = None
-    comment_status: str | None = None
-    ping_status: str | None = None
-    meta: dict[str, Any] | None = None
-    slug: str | None = None
-    status: str | None = None
-    date: datetime | str | None = None
+# MediaCreate and MediaUpdate are identical — Update is an alias.
+MediaUpdate = MediaCreate

@@ -40,28 +40,8 @@ class Page(WordPressModel):
         return parse_datetime(v)
 
 
-class PageCreate(WordPressModel):
-    """Data for creating a new page."""
-
-    title: str | None = None
-    content: str | None = None
-    excerpt: str | None = None
-    status: PostStatus = PostStatus.DRAFT
-    author: int | None = None
-    featured_media: int | None = None
-    parent: int | None = None
-    menu_order: int | None = None
-    comment_status: str | None = None
-    ping_status: str | None = None
-    template: str | None = None
-    meta: dict[str, Any] | None = None
-    slug: str | None = None
-    date: datetime | str | None = None
-    password: str | None = None
-
-
-class PageUpdate(WordPressModel):
-    """Data for updating a page."""
+class _PageWriteFields(WordPressModel):
+    """Shared mutable fields for Page create/update operations."""
 
     title: str | None = None
     content: str | None = None
@@ -78,3 +58,15 @@ class PageUpdate(WordPressModel):
     slug: str | None = None
     date: datetime | str | None = None
     password: str | None = None
+
+
+class PageCreate(_PageWriteFields):
+    """Data for creating a new page."""
+
+    status: PostStatus = PostStatus.DRAFT
+
+
+class PageUpdate(_PageWriteFields):
+    """Data for updating a page (all fields optional)."""
+
+    pass

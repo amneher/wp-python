@@ -6,10 +6,11 @@ from typing import Any
 
 from ..models.page import Page, PageCreate, PageUpdate
 from ..models.post import PostStatus
+from ..paginated_result import PaginatedResult
 from .base import CRUDEndpoint
 
 
-class PagesEndpoint(CRUDEndpoint[Page]):
+class PagesEndpoint(CRUDEndpoint[Page, PageCreate, PageUpdate]):
     """Endpoint for managing WordPress pages."""
 
     _path = "/wp/v2/pages"
@@ -22,7 +23,7 @@ class PagesEndpoint(CRUDEndpoint[Page]):
         search: str | None = None,
         order: str = "asc",
         orderby: str = "menu_order",
-        status: str | PostStatus | list[str] | None = None,
+        status: PostStatus | str | list[PostStatus | str] | None = None,
         parent: int | list[int] | None = None,
         parent_exclude: list[int] | None = None,
         author: int | list[int] | None = None,
@@ -32,7 +33,7 @@ class PagesEndpoint(CRUDEndpoint[Page]):
         menu_order: int | None = None,
         slug: str | list[str] | None = None,
         **kwargs: Any,
-    ) -> list[Page]:
+    ) -> PaginatedResult[Page]:
         """List pages with filtering options."""
         params: dict[str, Any] = {
             "page": page,
@@ -40,30 +41,19 @@ class PagesEndpoint(CRUDEndpoint[Page]):
             "order": order,
             "orderby": orderby,
         }
-        
+
         if search:
             params["search"] = search
-        if status:
-            if isinstance(status, PostStatus):
-                params["status"] = status.value
-            elif isinstance(status, list):
-                params["status"] = ",".join(status)
-            else:
-                params["status"] = status
+        if status is not None:
+            params["status"] = self._coerce_status(status)
         if parent is not None:
-            if isinstance(parent, list):
-                params["parent"] = ",".join(map(str, parent))
-            else:
-                params["parent"] = parent
+            params["parent"] = self._list_param(parent)
         if parent_exclude:
-            params["parent_exclude"] = ",".join(map(str, parent_exclude))
+            params["parent_exclude"] = self._list_param(parent_exclude)
         if author is not None:
-            if isinstance(author, list):
-                params["author"] = ",".join(map(str, author))
-            else:
-                params["author"] = author
+            params["author"] = self._list_param(author)
         if author_exclude:
-            params["author_exclude"] = ",".join(map(str, author_exclude))
+            params["author_exclude"] = self._list_param(author_exclude)
         if before:
             params["before"] = before
         if after:
@@ -71,29 +61,28 @@ class PagesEndpoint(CRUDEndpoint[Page]):
         if menu_order is not None:
             params["menu_order"] = menu_order
         if slug:
-            if isinstance(slug, list):
-                params["slug"] = ",".join(slug)
-            else:
-                params["slug"] = slug
+            params["slug"] = self._list_param(slug)
 
         params.update(kwargs)
-        response = self._get(self._path, params=params)
-        return [Page.model_validate(item) for item in response]
-
-    def create(self, data: PageCreate | dict[str, Any]) -> Page:
-        """Create a new page."""
-        return super().create(data)
-
-    def update(self, id: int, data: PageUpdate | dict[str, Any]) -> Page:
-        """Update an existing page."""
-        return super().update(id, data)
+        response = self._get_response(self._path, params=params)
+        items = [Page.model_validate(item) for item in response.data]
+        return PaginatedResult(
+            items,
+            page=page,
+            per_page=per_page,
+            total=response.total,
+            total_pages=response.total_pages,
+        )
 
     def get_by_slug(self, slug: str) -> Page | None:
-        """Get a page by its slug."""
+        """Get a page by its slug.
+
+        Returns None when no page with that slug exists.
+        """
         pages = self.list(slug=slug)
         return pages[0] if pages else None
 
-    def get_children(self, parent_id: int, **kwargs: Any) -> list[Page]:
+    def get_children(self, parent_id: int, **kwargs: Any) -> PaginatedResult[Page]:
         """Get child pages of a parent page."""
         return self.list(parent=parent_id, **kwargs)
 

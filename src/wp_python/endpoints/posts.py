@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from ..models.post import Post, PostCreate, PostUpdate, PostStatus
+from ..paginated_result import PaginatedResult
 from .base import CRUDEndpoint
 
 
-class PostsEndpoint(CRUDEndpoint[Post]):
+class PostsEndpoint(CRUDEndpoint[Post, PostCreate, PostUpdate]):
     """Endpoint for managing WordPress posts."""
 
     _path = "/wp/v2/posts"
@@ -21,7 +22,7 @@ class PostsEndpoint(CRUDEndpoint[Post]):
         search: str | None = None,
         order: str = "desc",
         orderby: str = "date",
-        status: str | PostStatus | list[str] | None = None,
+        status: PostStatus | str | list[PostStatus | str] | None = None,
         categories: list[int] | None = None,
         categories_exclude: list[int] | None = None,
         tags: list[int] | None = None,
@@ -35,9 +36,9 @@ class PostsEndpoint(CRUDEndpoint[Post]):
         slug: str | list[str] | None = None,
         sticky: bool | None = None,
         **kwargs: Any,
-    ) -> list[Post]:
+    ) -> PaginatedResult[Post]:
         """List posts with filtering options.
-        
+
         Args:
             page: Current page of the collection.
             per_page: Maximum number of items to return.
@@ -64,31 +65,23 @@ class PostsEndpoint(CRUDEndpoint[Post]):
             "order": order,
             "orderby": orderby,
         }
-        
+
         if search:
             params["search"] = search
-        if status:
-            if isinstance(status, PostStatus):
-                params["status"] = status.value
-            elif isinstance(status, list):
-                params["status"] = ",".join(status)
-            else:
-                params["status"] = status
+        if status is not None:
+            params["status"] = self._coerce_status(status)
         if categories:
-            params["categories"] = ",".join(map(str, categories))
+            params["categories"] = self._list_param(categories)
         if categories_exclude:
-            params["categories_exclude"] = ",".join(map(str, categories_exclude))
+            params["categories_exclude"] = self._list_param(categories_exclude)
         if tags:
-            params["tags"] = ",".join(map(str, tags))
+            params["tags"] = self._list_param(tags)
         if tags_exclude:
-            params["tags_exclude"] = ",".join(map(str, tags_exclude))
+            params["tags_exclude"] = self._list_param(tags_exclude)
         if author is not None:
-            if isinstance(author, list):
-                params["author"] = ",".join(map(str, author))
-            else:
-                params["author"] = author
+            params["author"] = self._list_param(author)
         if author_exclude:
-            params["author_exclude"] = ",".join(map(str, author_exclude))
+            params["author_exclude"] = self._list_param(author_exclude)
         if before:
             params["before"] = before
         if after:
@@ -98,24 +91,20 @@ class PostsEndpoint(CRUDEndpoint[Post]):
         if modified_after:
             params["modified_after"] = modified_after
         if slug:
-            if isinstance(slug, list):
-                params["slug"] = ",".join(slug)
-            else:
-                params["slug"] = slug
+            params["slug"] = self._list_param(slug)
         if sticky is not None:
             params["sticky"] = sticky
 
         params.update(kwargs)
-        response = self._get(self._path, params=params)
-        return [Post.model_validate(item) for item in response]
-
-    def create(self, data: PostCreate | dict[str, Any]) -> Post:
-        """Create a new post."""
-        return super().create(data)
-
-    def update(self, id: int, data: PostUpdate | dict[str, Any]) -> Post:
-        """Update an existing post."""
-        return super().update(id, data)
+        response = self._get_response(self._path, params=params)
+        items = [Post.model_validate(item) for item in response.data]
+        return PaginatedResult(
+            items,
+            page=page,
+            per_page=per_page,
+            total=response.total,
+            total_pages=response.total_pages,
+        )
 
     def trash(self, id: int) -> Post:
         """Move a post to trash."""
@@ -126,6 +115,10 @@ class PostsEndpoint(CRUDEndpoint[Post]):
         return self.update(id, PostUpdate(status=PostStatus.DRAFT))
 
     def get_by_slug(self, slug: str) -> Post | None:
-        """Get a post by its slug."""
+        """Get a post by its slug.
+
+        Returns None when no post with that slug exists.  Unlike get(id),
+        this is a search operation that may legitimately return nothing.
+        """
         posts = self.list(slug=slug)
         return posts[0] if posts else None

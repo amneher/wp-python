@@ -60,7 +60,7 @@ class TestPostsEndpoint:
     def test_update_post(self, client, api_url, mock_post):
         """Test updating a post."""
         mock_post["title"]["rendered"] = "Updated Title"
-        respx.post(f"{api_url}/wp/v2/posts/1").mock(
+        respx.put(f"{api_url}/wp/v2/posts/1").mock(
             return_value=httpx.Response(200, json=mock_post)
         )
 

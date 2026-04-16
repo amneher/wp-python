@@ -6,6 +6,7 @@ A full-featured Python 3.12 interface to the WordPress REST API.
 
 from .auth import ApplicationPasswordAuth, BasicAuth, JWTAuth, OAuth2Auth
 from .client import WordPressClient
+from .paginated_result import PaginatedResult
 from .exceptions import (
     AuthenticationError,
     NotFoundError,
@@ -18,6 +19,7 @@ from .exceptions import (
 __version__ = "0.1.3"
 __all__ = [
     "WordPressClient",
+    "PaginatedResult",
     "ApplicationPasswordAuth",
     "BasicAuth",
     "JWTAuth",

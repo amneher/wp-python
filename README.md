@@ -79,3 +79,13 @@ me = client.users.me()
 3. Scroll to "Application Passwords"
 4. Create a new application password
 5. Use it with `ApplicationPasswordAuth`
+
+
+## TODO:
+
+1. Add support for custom post types
+   1. Add to models
+   2. Add to endpoints
+   3. Add to client
+   4. Add to testing
+2. Add support for WP hooks

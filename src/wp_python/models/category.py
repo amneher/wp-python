@@ -21,21 +21,23 @@ class Category(WordPressModel):
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
-class CategoryCreate(WordPressModel):
-    """Data for creating a new category."""
-
-    name: str
-    description: str | None = None
-    slug: str | None = None
-    parent: int | None = None
-    meta: dict[str, Any] | None = None
-
-
-class CategoryUpdate(WordPressModel):
-    """Data for updating a category."""
+class _CategoryWriteFields(WordPressModel):
+    """Shared mutable fields for Category create/update operations."""
 
     name: str | None = None
     description: str | None = None
     slug: str | None = None
     parent: int | None = None
     meta: dict[str, Any] | None = None
+
+
+class CategoryCreate(_CategoryWriteFields):
+    """Data for creating a new category."""
+
+    name: str
+
+
+class CategoryUpdate(_CategoryWriteFields):
+    """Data for updating a category (all fields optional)."""
+
+    pass

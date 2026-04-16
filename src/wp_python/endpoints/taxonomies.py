@@ -13,15 +13,15 @@ class TaxonomiesEndpoint(BaseEndpoint):
 
     _path = "/wp/v2/taxonomies"
 
-    def list(self, type: str | None = None, **kwargs: Any) -> dict[str, Taxonomy]:
+    def list(self, post_type: str | None = None, **kwargs: Any) -> dict[str, Taxonomy]:
         """List all taxonomies.
-        
+
         Args:
-            type: Limit results to taxonomies associated with a post type.
+            post_type: Limit results to taxonomies associated with a post type.
         """
         params: dict[str, Any] = {}
-        if type:
-            params["type"] = type
+        if post_type:
+            params["type"] = post_type
         params.update(kwargs)
         
         response = self._get(self._path, params=params)

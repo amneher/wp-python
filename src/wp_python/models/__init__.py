@@ -8,7 +8,7 @@ from .comment import Comment, CommentCreate, CommentUpdate, CommentStatus
 from .category import Category, CategoryCreate, CategoryUpdate
 from .tag import Tag, TagCreate, TagUpdate
 from .taxonomy import Taxonomy
-from .settings import Settings
+from .settings import Settings, SettingsUpdate
 from .plugin import Plugin
 from .theme import Theme
 from .menu import Menu, MenuItem
@@ -42,6 +42,7 @@ __all__ = [
     "TagUpdate",
     "Taxonomy",
     "Settings",
+    "SettingsUpdate",
     "Plugin",
     "Theme",
     "Menu",

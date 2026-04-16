@@ -18,12 +18,6 @@ class UserRole(str, Enum):
     SUBSCRIBER = "subscriber"
 
 
-class UserCapabilities(WordPressModel):
-    """User capabilities."""
-
-    pass
-
-
 class User(WordPressModel):
     """WordPress User object."""
 
@@ -47,26 +41,12 @@ class User(WordPressModel):
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
-class UserCreate(WordPressModel):
-    """Data for creating a new user."""
+class _UserWriteFields(WordPressModel):
+    """Shared mutable fields for User create/update operations.
 
-    username: str
-    email: str
-    password: str
-    name: str | None = None
-    first_name: str | None = None
-    last_name: str | None = None
-    url: str | None = None
-    description: str | None = None
-    locale: str | None = None
-    nickname: str | None = None
-    slug: str | None = None
-    roles: list[str] | None = None
-    meta: dict[str, Any] | None = None
-
-
-class UserUpdate(WordPressModel):
-    """Data for updating a user."""
+    username is intentionally absent: WordPress does not allow username
+    changes after creation, so it only appears on UserCreate.
+    """
 
     email: str | None = None
     password: str | None = None
@@ -80,3 +60,17 @@ class UserUpdate(WordPressModel):
     slug: str | None = None
     roles: list[str] | None = None
     meta: dict[str, Any] | None = None
+
+
+class UserCreate(_UserWriteFields):
+    """Data for creating a new user."""
+
+    username: str
+    email: str
+    password: str
+
+
+class UserUpdate(_UserWriteFields):
+    """Data for updating a user (all fields optional)."""
+
+    pass

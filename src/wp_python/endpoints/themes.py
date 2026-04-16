@@ -21,10 +21,7 @@ class ThemesEndpoint(BaseEndpoint):
         """
         params: dict[str, Any] = {}
         if status:
-            if isinstance(status, list):
-                params["status"] = ",".join(status)
-            else:
-                params["status"] = status
+            params["status"] = self._list_param(status)
         params.update(kwargs)
         
         response = self._get(self._path, params=params)

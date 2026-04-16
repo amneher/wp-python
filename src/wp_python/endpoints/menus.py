@@ -71,10 +71,7 @@ class MenusEndpoint(BaseEndpoint):
             "orderby": orderby,
         }
         if menus is not None:
-            if isinstance(menus, list):
-                params["menus"] = ",".join(map(str, menus))
-            else:
-                params["menus"] = menus
+            params["menus"] = self._list_param(menus)
         params.update(kwargs)
         
         response = self._get(self._items_path, params=params)

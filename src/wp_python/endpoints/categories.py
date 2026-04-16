@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from ..models.category import Category, CategoryCreate, CategoryUpdate
+from ..paginated_result import PaginatedResult
 from .base import CRUDEndpoint
 
 
-class CategoriesEndpoint(CRUDEndpoint[Category]):
+class CategoriesEndpoint(CRUDEndpoint[Category, CategoryCreate, CategoryUpdate]):
     """Endpoint for managing WordPress categories."""
 
     _path = "/wp/v2/categories"
@@ -28,7 +29,7 @@ class CategoriesEndpoint(CRUDEndpoint[Category]):
         include: list[int] | None = None,
         exclude: list[int] | None = None,
         **kwargs: Any,
-    ) -> list[Category]:
+    ) -> PaginatedResult[Category]:
         """List categories with filtering options."""
         params: dict[str, Any] = {
             "page": page,
@@ -37,7 +38,7 @@ class CategoriesEndpoint(CRUDEndpoint[Category]):
             "orderby": orderby,
             "hide_empty": hide_empty,
         }
-        
+
         if search:
             params["search"] = search
         if parent is not None:
@@ -45,33 +46,32 @@ class CategoriesEndpoint(CRUDEndpoint[Category]):
         if post is not None:
             params["post"] = post
         if slug:
-            if isinstance(slug, list):
-                params["slug"] = ",".join(slug)
-            else:
-                params["slug"] = slug
+            params["slug"] = self._list_param(slug)
         if include:
-            params["include"] = ",".join(map(str, include))
+            params["include"] = self._list_param(include)
         if exclude:
-            params["exclude"] = ",".join(map(str, exclude))
+            params["exclude"] = self._list_param(exclude)
 
         params.update(kwargs)
-        response = self._get(self._path, params=params)
-        return [Category.model_validate(item) for item in response]
-
-    def create(self, data: CategoryCreate | dict[str, Any]) -> Category:
-        """Create a new category."""
-        return super().create(data)
-
-    def update(self, id: int, data: CategoryUpdate | dict[str, Any]) -> Category:
-        """Update an existing category."""
-        return super().update(id, data)
+        response = self._get_response(self._path, params=params)
+        items = [Category.model_validate(item) for item in response.data]
+        return PaginatedResult(
+            items,
+            page=page,
+            per_page=per_page,
+            total=response.total,
+            total_pages=response.total_pages,
+        )
 
     def get_by_slug(self, slug: str) -> Category | None:
-        """Get a category by its slug."""
+        """Get a category by its slug.
+
+        Returns None when no category with that slug exists.
+        """
         categories = self.list(slug=slug)
         return categories[0] if categories else None
 
-    def get_children(self, parent_id: int, **kwargs: Any) -> list[Category]:
+    def get_children(self, parent_id: int, **kwargs: Any) -> PaginatedResult[Category]:
         """Get child categories of a parent."""
         return self.list(parent=parent_id, **kwargs)
 
@@ -86,6 +86,6 @@ class CategoriesEndpoint(CRUDEndpoint[Category]):
             hierarchy[parent].append(category)
         return hierarchy
 
-    def get_for_post(self, post_id: int) -> list[Category]:
+    def get_for_post(self, post_id: int) -> PaginatedResult[Category]:
         """Get categories assigned to a specific post."""
         return self.list(post=post_id)

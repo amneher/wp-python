@@ -45,23 +45,8 @@ class Comment(WordPressModel):
         return parse_datetime(v)
 
 
-class CommentCreate(WordPressModel):
-    """Data for creating a new comment."""
-
-    post: int
-    content: str
-    parent: int | None = None
-    author: int | None = None
-    author_name: str | None = None
-    author_email: str | None = None
-    author_url: str | None = None
-    status: CommentStatus | None = None
-    meta: dict[str, Any] | None = None
-    date: datetime | str | None = None
-
-
-class CommentUpdate(WordPressModel):
-    """Data for updating a comment."""
+class _CommentWriteFields(WordPressModel):
+    """Shared mutable fields for Comment create/update operations."""
 
     content: str | None = None
     post: int | None = None
@@ -73,3 +58,16 @@ class CommentUpdate(WordPressModel):
     status: CommentStatus | None = None
     meta: dict[str, Any] | None = None
     date: datetime | str | None = None
+
+
+class CommentCreate(_CommentWriteFields):
+    """Data for creating a new comment."""
+
+    post: int
+    content: str
+
+
+class CommentUpdate(_CommentWriteFields):
+    """Data for updating a comment (all fields optional)."""
+
+    pass

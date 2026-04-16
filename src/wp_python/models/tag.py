@@ -20,19 +20,22 @@ class Tag(WordPressModel):
     meta: dict[str, Any] = Field(default_factory=dict)
 
 
-class TagCreate(WordPressModel):
-    """Data for creating a new tag."""
-
-    name: str
-    description: str | None = None
-    slug: str | None = None
-    meta: dict[str, Any] | None = None
-
-
-class TagUpdate(WordPressModel):
-    """Data for updating a tag."""
+class _TagWriteFields(WordPressModel):
+    """Shared mutable fields for Tag create/update operations."""
 
     name: str | None = None
     description: str | None = None
     slug: str | None = None
     meta: dict[str, Any] | None = None
+
+
+class TagCreate(_TagWriteFields):
+    """Data for creating a new tag."""
+
+    name: str
+
+
+class TagUpdate(_TagWriteFields):
+    """Data for updating a tag (all fields optional)."""
+
+    pass

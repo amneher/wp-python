@@ -30,3 +30,28 @@ class Settings(WordPressModel):
     page_for_posts: int = 0
     site_logo: int | None = None
     site_icon: int | None = None
+
+
+class SettingsUpdate(WordPressModel):
+    """Data for updating site settings (all fields optional)."""
+
+    title: str | None = None
+    description: str | None = None
+    url: str | None = None
+    email: str | None = None
+    timezone: str | None = None
+    date_format: str | None = None
+    time_format: str | None = None
+    start_of_week: int | None = None
+    language: str | None = None
+    use_smilies: bool | None = None
+    default_category: int | None = None
+    default_post_format: str | None = None
+    posts_per_page: int | None = None
+    default_ping_status: str | None = None
+    default_comment_status: str | None = None
+    show_on_front: str | None = None
+    page_on_front: int | None = None
+    page_for_posts: int | None = None
+    site_logo: int | None = None
+    site_icon: int | None = None

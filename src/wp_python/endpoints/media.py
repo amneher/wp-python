@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import mimetypes
 from pathlib import Path
 from typing import Any, BinaryIO
 
 from ..models.media import Media, MediaCreate, MediaUpdate
+from ..paginated_result import PaginatedResult
 from .base import CRUDEndpoint
 
 
-class MediaEndpoint(CRUDEndpoint[Media]):
+class MediaEndpoint(CRUDEndpoint[Media, MediaCreate, MediaUpdate]):
     """Endpoint for managing WordPress media files."""
 
     _path = "/wp/v2/media"
@@ -33,7 +35,7 @@ class MediaEndpoint(CRUDEndpoint[Media]):
         status: str | None = None,
         slug: str | list[str] | None = None,
         **kwargs: Any,
-    ) -> list[Media]:
+    ) -> PaginatedResult[Media]:
         """List media items with filtering options."""
         params: dict[str, Any] = {
             "page": page,
@@ -41,7 +43,7 @@ class MediaEndpoint(CRUDEndpoint[Media]):
             "order": order,
             "orderby": orderby,
         }
-        
+
         if search:
             params["search"] = search
         if media_type:
@@ -49,34 +51,32 @@ class MediaEndpoint(CRUDEndpoint[Media]):
         if mime_type:
             params["mime_type"] = mime_type
         if author is not None:
-            if isinstance(author, list):
-                params["author"] = ",".join(map(str, author))
-            else:
-                params["author"] = author
+            params["author"] = self._list_param(author)
         if author_exclude:
-            params["author_exclude"] = ",".join(map(str, author_exclude))
+            params["author_exclude"] = self._list_param(author_exclude)
         if before:
             params["before"] = before
         if after:
             params["after"] = after
         if parent is not None:
-            if isinstance(parent, list):
-                params["parent"] = ",".join(map(str, parent))
-            else:
-                params["parent"] = parent
+            params["parent"] = self._list_param(parent)
         if parent_exclude:
-            params["parent_exclude"] = ",".join(map(str, parent_exclude))
+            params["parent_exclude"] = self._list_param(parent_exclude)
         if status:
             params["status"] = status
         if slug:
-            if isinstance(slug, list):
-                params["slug"] = ",".join(slug)
-            else:
-                params["slug"] = slug
+            params["slug"] = self._list_param(slug)
 
         params.update(kwargs)
-        response = self._get(self._path, params=params)
-        return [Media.model_validate(item) for item in response]
+        response = self._get_response(self._path, params=params)
+        items = [Media.model_validate(item) for item in response.data]
+        return PaginatedResult(
+            items,
+            page=page,
+            per_page=per_page,
+            total=response.total,
+            total_pages=response.total_pages,
+        )
 
     def upload(
         self,
@@ -90,7 +90,7 @@ class MediaEndpoint(CRUDEndpoint[Media]):
         **kwargs: Any,
     ) -> Media:
         """Upload a media file.
-        
+
         Args:
             file: Path to file, Path object, or file-like object.
             filename: Override filename (required if file is a file-like object).
@@ -110,10 +110,12 @@ class MediaEndpoint(CRUDEndpoint[Media]):
                 raise ValueError("filename required when uploading file-like object")
             content = file.read()
 
+        guessed_mime, _ = mimetypes.guess_type(filename)
         headers = {
             "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Type": guessed_mime or "application/octet-stream",
         }
-        
+
         data: dict[str, Any] = {}
         if title:
             data["title"] = title
@@ -127,8 +129,7 @@ class MediaEndpoint(CRUDEndpoint[Media]):
             data["post"] = post
         data.update(kwargs)
 
-        response = self._client._request(
-            "POST",
+        response = self._post(
             self._path,
             content=content,
             headers=headers,
@@ -136,23 +137,19 @@ class MediaEndpoint(CRUDEndpoint[Media]):
         )
         return Media.model_validate(response)
 
-    def update(self, id: int, data: MediaUpdate | dict[str, Any]) -> Media:
-        """Update an existing media item."""
-        return super().update(id, data)
-
-    def list_by_type(self, media_type: str, **kwargs: Any) -> list[Media]:
+    def list_by_type(self, media_type: str, **kwargs: Any) -> PaginatedResult[Media]:
         """List media items by type (image, video, audio, etc.)."""
         return self.list(media_type=media_type, **kwargs)
 
-    def list_images(self, **kwargs: Any) -> list[Media]:
+    def list_images(self, **kwargs: Any) -> PaginatedResult[Media]:
         """List only image files."""
         return self.list_by_type("image", **kwargs)
 
-    def list_videos(self, **kwargs: Any) -> list[Media]:
+    def list_videos(self, **kwargs: Any) -> PaginatedResult[Media]:
         """List only video files."""
         return self.list_by_type("video", **kwargs)
 
-    def list_audio(self, **kwargs: Any) -> list[Media]:
+    def list_audio(self, **kwargs: Any) -> PaginatedResult[Media]:
         """List only audio files."""
         return self.list_by_type("audio", **kwargs)
 
