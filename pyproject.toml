@@ -1,6 +1,6 @@
 [project]
 name = "wp_python"
-dynamic = ["version"]
+version = "0.1.6"
 description = "A Python client for interacting with the WordPress REST API."
 readme = "README.md"
 authors = [
@@ -42,5 +42,6 @@ python_functions = "test_*"
 
 [dependency-groups]
 dev = [
+    "sphinx>=9.1.0",
     "twine>=6.2.0",
 ]

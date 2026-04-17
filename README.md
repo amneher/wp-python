@@ -220,3 +220,30 @@ client.transport = RetryTransport(client.transport)
 
 - **httpx** — HTTP client
 - **pydantic** — data validation and model serialisation
+
+
+## Publishing
+
+Building and publishing wp_python to PyPI                                                                                                       
+                                                                                                                                                  
+  1. Verify pyproject.toml has the source layout configured (/home/andrew/projects/wp_python/pyproject.toml):                                     
+  [tool.hatch.build.targets.wheel]
+    packages = ["src/wp_python"]                                  
+  1. This was missing before, which is why the PyPI wheel was empty.                                                                              
+  2. Bump the version in pyproject.toml:                                                                                     [project]
+    version = "0.1.6"  # or whatever the next version is
+  3. Build both sdist and wheel (clean dist/ first):        
+    rm -rf dist/
+    uv run hatchling build                                    
+  4. Inspect the wheel before uploading — unzip it and check the RECORD contains actual package files:                                            
+    unzip -l dist/*.whl | grep wp_python/
+  4. You should see wp_python/__init__.py, wp_python/client.py, etc. If you only see dist-info files, the packaging config is still wrong — don't publish.
+  5. Upload to PyPI using twine (or uv publish): 
+    with twine: uv run twine upload dist*                                           
+    or with uv (0.4+): uv publish                                                
+  5. Both will prompt for your PyPI token, or you can set TWINE_PASSWORD / UV_PUBLISH_TOKEN.                                                      
+  6. Verify the published wheel by checking the PyPI page or installing into a throwaway venv:                                                    
+  pip install --dry-run wp-python==<new-version>
+
+  The critical gate is step 4: always inspect the wheel's RECORD before uploading. If you see only *.dist-info/* entries and no wp_python/*.py,
+  don't publish.                                         
