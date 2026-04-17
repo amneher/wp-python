@@ -1,6 +1,7 @@
 # wp-python
 
 A Python 3.12 client for the WordPress REST API.
+Pypi: https://pypi.org/project/wp-python/
 
 ## Installation
 
