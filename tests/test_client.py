@@ -30,7 +30,7 @@ class TestWordPressClient:
     def test_init_with_custom_user_agent(self, base_url):
         """Test client initialization with custom user agent."""
         client = WordPressClient(base_url, user_agent="MyApp/1.0")
-        assert "MyApp/1.0" in client.transport._client.headers["User-Agent"]
+        assert "MyApp/1.0" in client.transport._client.headers["User-Agent"] # type: ignore
 
     def test_init_trailing_slash_removed(self):
         """Test that trailing slash is removed from base URL."""
@@ -132,3 +132,180 @@ class TestWordPressClient:
 
         with pytest.raises(NotFoundError):
             client.posts.get(99999)
+
+
+class TestCustomPostTypeEndpoint:
+    """Tests for CustomPostTypeEndpoint, including the embed option."""
+
+    _EMBEDDED = {"author": [{"id": 1, "slug": "andrew", "name": "Andrew"}]}
+
+    def _cpt_post(self, id: int = 10) -> dict:
+        return {
+            "id": id,
+            "title": {"rendered": "Test Post"},
+            "status": "publish",
+            "author": 1,
+            "date": "2024-01-01T00:00:00",
+            "modified": "2024-01-01T00:00:00",
+            "meta": {},
+        }
+
+    def _cpt_post_embedded(self, id: int = 10) -> dict:
+        return {**self._cpt_post(id), "_embedded": self._EMBEDDED}
+
+    # ------------------------------------------------------------------
+    # Construction
+    # ------------------------------------------------------------------
+
+    def test_no_embed_by_default(self, client):
+        cpt = client.custom_post_type("products")
+        assert cpt._embed_params == {}
+
+    def test_embed_string_stored(self, client):
+        cpt = client.custom_post_type("products", embed="author")
+        assert cpt._embed_params == {"_embed": "author"}
+
+    def test_embed_true_stored(self, client):
+        cpt = client.custom_post_type("products", embed=True)
+        assert cpt._embed_params == {"_embed": True}
+
+    # ------------------------------------------------------------------
+    # list() — GET with embed injected into query params
+    # ------------------------------------------------------------------
+
+    @respx.mock
+    def test_list_without_embed(self, client, api_url):
+        route = respx.get(f"{api_url}/wp/v2/products").mock(
+            return_value=httpx.Response(200, json=[self._cpt_post()])
+        )
+        cpt = client.custom_post_type("products")
+        result = cpt.list()
+
+        assert len(result) == 1
+        sent_params = dict(route.calls[0].request.url.params)
+        assert "_embed" not in sent_params
+
+    @respx.mock
+    def test_list_with_embed(self, client, api_url):
+        route = respx.get(f"{api_url}/wp/v2/products").mock(
+            return_value=httpx.Response(200, json=[self._cpt_post_embedded()])
+        )
+        cpt = client.custom_post_type("products", embed="author")
+        result = cpt.list()
+
+        assert result[0]["_embedded"]["author"][0]["slug"] == "andrew"
+        sent_params = dict(route.calls[0].request.url.params)
+        assert sent_params["_embed"] == "author"
+
+    # ------------------------------------------------------------------
+    # get() — GET single item
+    # ------------------------------------------------------------------
+
+    @respx.mock
+    def test_get_without_embed(self, client, api_url):
+        route = respx.get(f"{api_url}/wp/v2/products/10").mock(
+            return_value=httpx.Response(200, json=self._cpt_post())
+        )
+        cpt = client.custom_post_type("products")
+        cpt.get(10)
+
+        sent_params = dict(route.calls[0].request.url.params)
+        assert "_embed" not in sent_params
+
+    @respx.mock
+    def test_get_with_embed(self, client, api_url):
+        route = respx.get(f"{api_url}/wp/v2/products/10").mock(
+            return_value=httpx.Response(200, json=self._cpt_post_embedded())
+        )
+        cpt = client.custom_post_type("products", embed="author")
+        result = cpt.get(10)
+
+        assert result["_embedded"]["author"][0]["slug"] == "andrew"
+        sent_params = dict(route.calls[0].request.url.params)
+        assert sent_params["_embed"] == "author"
+
+    # ------------------------------------------------------------------
+    # create() — POST; _embed goes on the query string, not the body
+    # ------------------------------------------------------------------
+
+    @respx.mock
+    def test_create_without_embed(self, client, api_url):
+        route = respx.post(f"{api_url}/wp/v2/products").mock(
+            return_value=httpx.Response(201, json=self._cpt_post())
+        )
+        cpt = client.custom_post_type("products")
+        cpt.create({"title": "New"})
+
+        sent_params = dict(route.calls[0].request.url.params)
+        assert "_embed" not in sent_params
+
+    @respx.mock
+    def test_create_with_embed(self, client, api_url):
+        route = respx.post(f"{api_url}/wp/v2/products").mock(
+            return_value=httpx.Response(201, json=self._cpt_post_embedded())
+        )
+        cpt = client.custom_post_type("products", embed="author")
+        result = cpt.create({"title": "New"})
+
+        assert result["_embedded"]["author"][0]["slug"] == "andrew"
+        sent_params = dict(route.calls[0].request.url.params)
+        assert sent_params["_embed"] == "author"
+
+    # ------------------------------------------------------------------
+    # update() — PUT; _embed goes on the query string
+    # ------------------------------------------------------------------
+
+    @respx.mock
+    def test_update_without_embed(self, client, api_url):
+        route = respx.put(f"{api_url}/wp/v2/products/10").mock(
+            return_value=httpx.Response(200, json=self._cpt_post())
+        )
+        cpt = client.custom_post_type("products")
+        cpt.update(10, {"title": "Updated"})
+
+        sent_params = dict(route.calls[0].request.url.params)
+        assert "_embed" not in sent_params
+
+    @respx.mock
+    def test_update_with_embed(self, client, api_url):
+        route = respx.put(f"{api_url}/wp/v2/products/10").mock(
+            return_value=httpx.Response(200, json=self._cpt_post_embedded())
+        )
+        cpt = client.custom_post_type("products", embed="author")
+        result = cpt.update(10, {"title": "Updated"})
+
+        assert result["_embedded"]["author"][0]["slug"] == "andrew"
+        sent_params = dict(route.calls[0].request.url.params)
+        assert sent_params["_embed"] == "author"
+
+    # ------------------------------------------------------------------
+    # delete() — embed is irrelevant; verify it is never injected
+    # ------------------------------------------------------------------
+
+    @respx.mock
+    def test_delete_never_sends_embed(self, client, api_url):
+        route = respx.delete(f"{api_url}/wp/v2/products/10").mock(
+            return_value=httpx.Response(200, json={"deleted": True})
+        )
+        cpt = client.custom_post_type("products", embed="author")
+        cpt.delete(10, force=True)
+
+        sent_params = dict(route.calls[0].request.url.params)
+        assert "_embed" not in sent_params
+        assert sent_params["force"] == "true"
+
+    # ------------------------------------------------------------------
+    # Caller kwargs can still override the endpoint-level embed
+    # ------------------------------------------------------------------
+
+    @respx.mock
+    def test_list_caller_embed_overrides(self, client, api_url):
+        """A per-call _embed kwarg takes precedence over the endpoint default."""
+        route = respx.get(f"{api_url}/wp/v2/products").mock(
+            return_value=httpx.Response(200, json=[self._cpt_post()])
+        )
+        cpt = client.custom_post_type("products", embed="author")
+        cpt.list(_embed="wp:term")
+
+        sent_params = dict(route.calls[0].request.url.params)
+        assert sent_params["_embed"] == "wp:term"

@@ -1,91 +1,222 @@
-# WordPress REST API Python Client
+# wp-python
 
-A full-featured Python 3.12 interface to the WordPress REST API.
+A Python 3.12 client for the WordPress REST API.
 
-## Overview
+## Installation
 
-This library provides a comprehensive, type-safe Python client for interacting with WordPress sites via the REST API. It supports all major WordPress endpoints including posts, pages, media, users, comments, categories, tags, settings, plugins, themes, menus, and more.
-
-## Project Structure
-
-```
-src/wordpress_api/
-├── __init__.py          # Main exports
-├── client.py            # WordPressClient main class
-├── auth.py              # Authentication handlers
-├── exceptions.py        # Custom exceptions
-├── models/              # Pydantic data models
-│   ├── post.py
-│   ├── page.py
-│   ├── media.py
-│   ├── user.py
-│   ├── comment.py
-│   ├── category.py
-│   ├── tag.py
-│   └── ...
-└── endpoints/           # API endpoint classes
-    ├── posts.py
-    ├── pages.py
-    ├── media.py
-    ├── users.py
-    ├── comments.py
-    └── ...
+```bash
+pip install wp-python
 ```
 
-## Quick Start
+## Quick start
 
 ```python
-from wordpress_api import WordPressClient, ApplicationPasswordAuth
+from wp_python import WordPressClient, ApplicationPasswordAuth
 
-# Authenticate with WordPress Application Passwords
-auth = ApplicationPasswordAuth("username", "xxxx xxxx xxxx xxxx")
+auth = ApplicationPasswordAuth("username", "xxxx xxxx xxxx xxxx xxxx xxxx")
 client = WordPressClient("https://your-site.com", auth=auth)
 
-# List posts
+# Standard endpoints
 posts = client.posts.list()
+me    = client.users.me()
+page  = client.pages.get(5)
 
-# Create a post
-from wordpress_api.models import PostCreate, PostStatus
-post = client.posts.create(PostCreate(
-    title="Hello World",
-    content="<p>My first post!</p>",
-    status=PostStatus.PUBLISH
-))
-
-# Get current user
-me = client.users.me()
+# Custom post types
+products = client.custom_post_type("products")
+items    = products.list(per_page=20, status="publish")
+item     = products.get(42)
+new_item = products.create({"title": "Widget", "status": "publish"})
+products.update(42, {"title": "Updated Widget"})
+products.delete(42, force=True)
 ```
 
-## Features
+## Project structure
 
-- **Full CRUD Support**: Posts, Pages, Media, Users, Comments, Categories, Tags
-- **Authentication**: Application Passwords, Basic Auth, JWT
-- **Type Safety**: Pydantic models for all WordPress objects
-- **Pagination**: Automatic iteration through all results
-- **Media Upload**: Upload files from path or file objects
-- **Custom Post Types**: Access any registered custom post type
-- **Block Editor**: Access block types and patterns
-- **Error Handling**: Typed exceptions for all API errors
+```
+src/wp_python/
+├── __init__.py           # Public exports
+├── client.py             # WordPressClient + CustomPostTypeEndpoint
+├── auth.py               # Auth handlers
+├── exceptions.py         # Typed exceptions
+├── transport.py          # HTTP layer (HttpxTransport, Transport protocol)
+├── paginated_result.py   # PaginatedResult container
+├── models/               # Pydantic models (Post, Page, User, …)
+└── endpoints/            # Typed endpoint classes (posts, users, …)
+```
+
+## Authentication
+
+WordPress Application Passwords (recommended for the REST API):
+
+1. In WordPress admin go to **Users → Profile → Application Passwords**
+2. Generate a password for your app
+3. Use it with `ApplicationPasswordAuth`:
+
+```python
+from wp_python import ApplicationPasswordAuth, WordPressClient
+
+auth = ApplicationPasswordAuth("andrew", "naAg I4sg dwFI R9PC V06P 1a1o")
+client = WordPressClient("https://example.com", auth=auth)
+```
+
+Other supported auth types: `BasicAuth`, `JWTAuth`, `OAuth2Auth`.
+
+## Typed endpoints
+
+Standard WordPress resources are exposed as typed endpoints on the client.
+All `list()` methods return a `PaginatedResult` — a list-like object that also
+carries `total`, `total_pages`, `has_next`, and `has_prev`:
+
+```python
+result = client.posts.list(per_page=10)
+
+for post in result:
+    print(post.title.rendered)
+
+if result.has_next:
+    next_page = client.posts.list(page=result.page + 1)
+
+print(f"{len(result)} of {result.total} posts")
+```
+
+Use `iterate_all()` to page through everything without managing page numbers:
+
+```python
+for post in client.posts.iterate_all(per_page=100):
+    print(post.id)
+```
+
+## Custom post types
+
+`client.custom_post_type(slug)` returns a `CustomPostTypeEndpoint` that
+supports the same CRUD operations but returns raw `dict` objects (since the
+schema is unknown at construction time):
+
+```python
+cpt   = client.custom_post_type("restart-registry")
+posts = cpt.list(author=1, status="any")   # list[dict]
+post  = cpt.get(13)                         # dict
+new   = cpt.create({"title": "My Registry", "status": "publish"})
+upd   = cpt.update(13, {"status": "private"})
+cpt.delete(13, force=True)
+```
+
+### Embedding linked resources (`embed` option)
+
+WordPress's `_embed` query parameter tells the REST API to inline linked
+resources — such as the author object — directly in the response body under
+`_embedded`, saving extra round-trips.
+
+Pass `embed` at construction time to inject `_embed` into **every** request
+made through that endpoint (list, get, create, and update):
+
+```python
+cpt = client.custom_post_type("restart-registry", embed="author")
+
+posts = cpt.list()    # GET /wp/v2/restart-registry?_embed=author&…
+post  = cpt.get(13)   # GET /wp/v2/restart-registry/13?_embed=author
+new   = cpt.create(…) # POST /wp/v2/restart-registry?_embed=author
+upd   = cpt.update(…) # PUT  /wp/v2/restart-registry/13?_embed=author
+```
+
+The author slug is then available at:
+
+```python
+post["_embedded"]["author"][0]["slug"]
+```
+
+`embed` accepts the same values as the WordPress `_embed` query parameter:
+
+| Value | Effect |
+|-------|--------|
+| `"author"` | Embed author object only |
+| `"wp:term"` | Embed taxonomy terms only |
+| `True` | Embed all linked resources |
+| `None` (default) | No embedding; standard response |
+
+WordPress has supported `_embed` on write operations (POST/PUT) since 5.4.
+`delete()` intentionally never sends `_embed`; the deletion response body
+does not include linked resources regardless.
+
+A per-call kwarg takes precedence over the endpoint-level default:
+
+```python
+cpt = client.custom_post_type("products", embed="author")
+cpt.list(_embed="wp:term")  # sends _embed=wp:term, not author
+```
+
+#### Design note — why endpoint-level rather than per-call?
+
+**For:** The primary motivation is eliminating N identical kwarg repetitions
+across every call site when a project consistently needs linked data from a
+specific CPT. In `restart-lambda`, for example, five separate calls to a
+`restart-registry` endpoint all need `_embed=author` to resolve the registry
+owner's username. Setting it once at construction keeps call sites clean and
+removes a class of bug where a new call site forgets the kwarg.
+
+**Against:** Endpoint-level state is invisible at the call site. A reader
+seeing `cpt.get(42)` has no immediate signal that the response will contain
+`_embedded` data. Per-call kwargs (`cpt.get(42, _embed="author")`) are more
+explicit and consistent with how every other optional WP REST parameter is
+passed through `**kwargs`. They also avoid the edge case where a single
+endpoint instance is shared and some calls genuinely should not embed.
+
+The per-call override mechanism (last example above) exists precisely because
+endpoint-level defaults are not always right for every call. If your code has
+only one or two CPT call sites that need embed, prefer per-call kwargs
+instead.
+
+## Error handling
+
+```python
+from wp_python.exceptions import (
+    AuthenticationError,  # 401
+    PermissionError,      # 403
+    NotFoundError,        # 404
+    ValidationError,      # 400
+    RateLimitError,       # 429
+    ServerError,          # 5xx
+    WordPressError,       # base class
+)
+
+try:
+    post = client.posts.get(99999)
+except NotFoundError:
+    print("Post not found")
+except PermissionError:
+    print("Not authorised")
+except WordPressError as e:
+    print(f"API error {e.status_code}: {e.message}")
+```
+
+## Context manager
+
+`WordPressClient` implements `__enter__` / `__exit__` and can be used as a
+context manager to ensure the underlying connection pool is always closed:
+
+```python
+with WordPressClient("https://example.com", auth=auth) as client:
+    posts = client.posts.list()
+```
+
+## Transport layer
+
+HTTP logic lives in `HttpxTransport`, separate from `WordPressClient` and the
+endpoint classes. You can wrap it to add retry behaviour, logging, or swap in
+a fake for tests:
+
+```python
+from wp_python.transport import HttpxTransport
+
+class RetryTransport:
+    def __init__(self, inner, max_retries=3): ...
+    def request(self, method, path, **kwargs): ...
+    def close(self): ...
+
+client.transport = RetryTransport(client.transport)
+```
 
 ## Dependencies
 
-- httpx: Modern HTTP client
-- pydantic: Data validation using Python type annotations
-
-## Authentication Setup
-
-1. Go to your WordPress site
-2. Navigate to Users → Your Profile
-3. Scroll to "Application Passwords"
-4. Create a new application password
-5. Use it with `ApplicationPasswordAuth`
-
-
-## TODO:
-
-1. Add support for custom post types
-   1. Add to models
-   2. Add to endpoints
-   3. Add to client
-   4. Add to testing
-2. Add support for WP hooks
+- **httpx** — HTTP client
+- **pydantic** — data validation and model serialisation

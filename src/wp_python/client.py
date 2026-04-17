@@ -164,7 +164,7 @@ class WordPressClient:
 
     def discover(self) -> dict[str, Any]:
         """Discover the WordPress REST API routes and authentication info."""
-        return self._request("GET", "/")
+        return self._request("GET", "/") # type: ignore
 
     def get_namespaces(self) -> list[str]:
         """Get available API namespaces."""
@@ -205,13 +205,22 @@ class WordPressClient:
     def __exit__(self, *args: Any) -> None:
         self.close()
 
-    def custom_post_type(self, post_type: str) -> "CustomPostTypeEndpoint":
+    def custom_post_type(
+        self,
+        post_type: str,
+        embed: str | bool | None = None,
+    ) -> "CustomPostTypeEndpoint":
         """Access a custom post type endpoint.
 
         Args:
             post_type: The custom post type slug (e.g., ``"products"``).
+            embed: Pass ``True`` to embed all linked resources, or a
+                resource name (e.g. ``"author"``) to embed only that
+                relation.  The value is sent as ``_embed`` on every
+                request made through the returned endpoint.  See the
+                :class:`CustomPostTypeEndpoint` docs for details.
         """
-        return CustomPostTypeEndpoint(self.transport, post_type)
+        return CustomPostTypeEndpoint(self.transport, post_type, embed=embed)
 
 
 class CustomPostTypeEndpoint(BaseEndpoint):
@@ -219,12 +228,52 @@ class CustomPostTypeEndpoint(BaseEndpoint):
 
     Returns raw dicts since the schema is unknown at construction time.
     Pass results through a Pydantic model manually if you need validation.
+
+    Embed option
+    ------------
+    WordPress's ``_embed`` query parameter asks the REST API to inline
+    linked resources (author, featured media, terms …) directly in the
+    response body under an ``_embedded`` key, saving round-trips.
+
+    Pass ``embed`` at construction time and it is injected into **every**
+    request made through this endpoint — including writes (create/update),
+    which WordPress has supported since 5.4::
+
+        cpt = client.custom_post_type("products", embed="author")
+
+        post  = cpt.get(42)          # GET /wp/v2/products/42?_embed=author
+        posts = cpt.list()           # GET /wp/v2/products?_embed=author&…
+        new   = cpt.create({…})      # POST /wp/v2/products?_embed=author
+        upd   = cpt.update(42, {…})  # PUT  /wp/v2/products/42?_embed=author
+
+    The author slug is then at ``post["_embedded"]["author"][0]["slug"]``.
+
+    Accepted values mirror the WP REST API:
+
+    * ``True`` or ``"1"`` — embed *all* linked resources
+    * ``"author"`` — embed only the author
+    * ``"wp:term"`` — embed only taxonomy terms
+    * ``None`` (default) — no ``_embed`` param; standard responses
     """
 
-    def __init__(self, transport: Transport, post_type: str) -> None:
+    def __init__(
+        self,
+        transport: Transport,
+        post_type: str,
+        embed: str | bool | None = None,
+    ) -> None:
         super().__init__(transport)
         self.post_type = post_type
         self._path = f"/wp/v2/{post_type}"
+        self._embed_params: dict[str, Any] = (
+            {"_embed": embed} if embed is not None else {}
+        )
+
+    def _merge_embed(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Return params merged with any configured embed setting."""
+        if self._embed_params:
+            return {**self._embed_params, **params}
+        return params
 
     def list(
         self,
@@ -233,20 +282,23 @@ class CustomPostTypeEndpoint(BaseEndpoint):
         **kwargs: Any,
     ) -> list[dict[str, Any]]:
         """List items of this custom post type."""
-        params = {"page": page, "per_page": per_page, **kwargs}
+        params = self._merge_embed({"page": page, "per_page": per_page, **kwargs})
         return self._get(self._path, params=params)
 
     def get(self, id: int, **kwargs: Any) -> dict[str, Any]:
         """Get a single item by ID."""
-        return self._get(f"{self._path}/{id}", params=kwargs or None)
+        params = self._merge_embed(kwargs)
+        return self._get(f"{self._path}/{id}", params=params or None)
 
     def create(self, data: dict[str, Any]) -> dict[str, Any]:
         """Create a new item."""
-        return self._post(self._path, data=data)
+        return self._post(self._path, data=data, params=self._embed_params or None)
 
     def update(self, id: int, data: dict[str, Any]) -> dict[str, Any]:
         """Update an existing item."""
-        return self._put(f"{self._path}/{id}", data=data)
+        return self._put(
+            f"{self._path}/{id}", data=data, params=self._embed_params or None
+        )
 
     def delete(self, id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
         """Delete an item."""

@@ -62,13 +62,23 @@ class BaseEndpoint:
             params=params,
         ).data
 
-    def _put(self, path: str, data: dict[str, Any] | None = None) -> Any:
+    def _put(
+        self,
+        path: str,
+        data: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
         """Make a PUT request and return the response data."""
-        return self._transport.request("PUT", path, json=data).data
+        return self._transport.request("PUT", path, json=data, params=params).data
 
-    def _patch(self, path: str, data: dict[str, Any] | None = None) -> Any:
+    def _patch(
+        self,
+        path: str,
+        data: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
         """Make a PATCH request and return the response data."""
-        return self._transport.request("PATCH", path, json=data).data
+        return self._transport.request("PATCH", path, json=data, params=params).data
 
     def _delete(self, path: str, params: dict[str, Any] | None = None) -> Any:
         """Make a DELETE request and return the response data."""
